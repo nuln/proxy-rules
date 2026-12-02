@@ -37,6 +37,11 @@ dns:
   # Keep ts.net out of fake-IP; DIRECT needs the real tailnet IP
   fake-ip-filter:
     - "+.ts.net"
+    # Self-hosted services (pve / nas / *.nuln.dev) resolve to Tailscale CGNAT
+    # (100.64.0.0/10). A fake-IP would masquerade as 198.18.x.x in dig/ping and
+    # make the real address impossible to see. Note: mihomo wildcards are only
+    # `+.domain` / `*.domain`; a bare `*` is a literal domain and matches nothing.
+    - "+.nuln.dev"
     # cloudflared Tunnel / WARP need the real edge IP, not a fake-IP
     - "+.argotunnel.com"
     - "+.cfargotunnel.com"

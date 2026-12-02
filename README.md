@@ -69,8 +69,12 @@ the file format, the existing lists, and the steps for adding a new list.
 - The build checks out `individual` and merges its `*.list` files into both generated branches.
 - `individual/*.list` uses Surge-style rule lines without a policy.
 - A new list also needs a `RULE-SET` entry in the client configuration that should consume it.
-- Pushing to `individual` does not trigger a build. Run `mihomo.yml` / `shadowrocket.yml`
-  manually from Actions, or wait for the daily 08:00 Beijing time schedule.
+- Pushing to `individual` does not trigger a build: the workflows only exist on `master`, and a
+  `push` event runs the workflow file from the pushed ref. Run `mihomo.yml` /
+  `shadowrocket.yml` manually from Actions, or wait for the daily 08:00 Beijing time schedule.
+- Client configs (`mihomo.yaml`, `mihomo.lite.yaml`, `shadowrocket.conf`) are served straight
+  from `master` by jsDelivr, so editing them takes effect on the next subscription refresh —
+  no rebuild required.
 - Never edit `mihomo` or `shadowrocket` directly; CI force-pushes both branches.
 
 ## Cloudflare notes
@@ -115,6 +119,32 @@ the proxy for speed and reliability.
 iOS allows only one active VPN. Tailscale must be the active VPN when using `*.ts.net`;
 Shadowrocket cannot be the active VPN at the same time. The rules still matter on macOS,
 or when Shadowrocket runs as a local proxy.
+
+## Self-hosted `*.nuln.dev` notes
+
+`pve.nuln.dev`, `nas.nuln.dev` and friends publish public A records pointing at Tailscale
+CGNAT addresses (`100.64.0.0/10`). They are routed DIRECT by `DOMAIN-SUFFIX,nuln.dev` in
+`individual/custom-direct.list`.
+
+Routing DIRECT is not enough under `fake-ip`: the rule only decides the outbound, after DNS
+has already handed out `198.18.x.x`. `dig`/`ping`/`curl` then see the fake address instead of
+the real one, and `ping` "succeeds" in ~0.7 ms because the TUN stack answers locally.
+
+The fix is the `fake-ip-filter` in the master configs:
+
+- mihomo (`mihomo.yaml`, `mihomo.lite.yaml`): `+.nuln.dev` in `dns.fake-ip-filter`.
+- Shadowrocket: `*.nuln.dev` in `skip-proxy` (no fake-IP mode, kept for parity).
+
+**Pattern syntax gotcha:** mihomo wildcards are only `+.domain.com` (domain and every
+subdomain) and `*.domain.com` (subdomains only). A bare `*` is a literal domain name that
+matches nothing, so a `fake-ip-filter` line of `- "*"` is a silent no-op — every domain still
+receives a fake-IP.
+
+Verify after the subscription refresh:
+
+```bash
+dig +short pve.nuln.dev   # -> 100.64.2.2 (real), not 198.18.x.x
+```
 
 ### macOS: TUN and system proxy
 
