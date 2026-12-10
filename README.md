@@ -122,18 +122,30 @@ or when Shadowrocket runs as a local proxy.
 
 ## Self-hosted `*.nuln.dev` notes
 
-`pve.nuln.dev`, `nas.nuln.dev` and friends publish public A records pointing at Tailscale
-CGNAT addresses (`100.64.0.0/10`). They are routed DIRECT by `DOMAIN-SUFFIX,nuln.dev` in
-`individual/custom-direct.list`.
+`*.nuln.dev` is a dual-purpose namespace. Public-facing names (for example the Xray entry
+`edge.nuln.dev`) live on the VPS and are reached DIRECT; self-hosted names
+(`pve.nuln.dev`, `unraid.nuln.dev`, ...) are meant to be reached through a home Xray node.
+`DOMAIN-SUFFIX,nuln.dev` in `individual/custom-direct.list` still provides the DIRECT
+catch-all for the public entry.
 
-Routing DIRECT is not enough under `fake-ip`: the rule only decides the outbound, after DNS
-has already handed out `198.18.x.x`. `dig`/`ping`/`curl` then see the fake address instead of
-the real one, and `ping` "succeeds" in ~0.7 ms because the TUN stack answers locally.
+The mihomo master configs deliberately do **not** put `+.nuln.dev` in `dns.fake-ip-filter`:
 
-The fix is the `fake-ip-filter` in the master configs:
+- fake-IP keeps the original domain on the connection, so `DOMAIN-SUFFIX,pve.nuln.dev,<group>`
+  can match and send the flow to a home Xray node. The VLESS node receives the domain and
+  resolves it itself (internal DNS / `hosts`), including names that have no public A record.
+- if the domain were filtered, a LAN-only name would be resolved by upstream DNS (NXDOMAIN)
+  and the client could not even open the connection.
+- `dig`/`ping` therefore show `198.18.x.x` and `ping` may "succeed" locally; that is expected,
+  not a bug. Diagnose with `curl -v https://...` and the node logs, not with `ping`.
 
-- mihomo (`mihomo.yaml`, `mihomo.lite.yaml`): `+.nuln.dev` in `dns.fake-ip-filter`.
-- Shadowrocket: `*.nuln.dev` in `skip-proxy` (no fake-IP mode, kept for parity).
+Rule priority matters: `DOMAIN-SUFFIX,nuln.dev,DIRECT` sits at the top of `rules:` through
+`custom-direct`. A per-host rule such as `DOMAIN-SUFFIX,pve.nuln.dev,PVE` must be placed
+**before** `RULE-SET,custom-direct,DIRECT`, otherwise the catch-all wins and the flow stays
+DIRECT.
+
+Shadowrocket has no fake-IP mode, but still lists `*.nuln.dev` in `skip-proxy`. That bypasses
+rules entirely, so hosts that must go through a home node have to be removed from
+`skip-proxy` (or split onto a suffix that is not bypassed).
 
 **Pattern syntax gotcha:** mihomo wildcards are only `+.domain.com` (domain and every
 subdomain) and `*.domain.com` (subdomains only). A bare `*` is a literal domain name that
@@ -143,7 +155,8 @@ receives a fake-IP.
 Verify after the subscription refresh:
 
 ```bash
-dig +short pve.nuln.dev   # -> 100.64.2.2 (real), not 198.18.x.x
+dig +short pve.nuln.dev        # -> 198.18.x.x (fake-IP, expected)
+curl -v https://pve.nuln.dev   # reaches the intended DIRECT path or home node
 ```
 
 ### macOS: TUN and system proxy
