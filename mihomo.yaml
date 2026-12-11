@@ -1,7 +1,13 @@
 # =====================================================================
-# Example mihomo configuration consuming rules from the `mihomo` branch.
+# Portable mihomo configuration for GUI clients (Sparkle, Verge, ClashX).
+#
+# GUI clients own TUN, DNS, ports, the external controller, sniffer, geo data,
+# profile persistence and log level: the values below are defaults and may be
+# overridden. See "Client ownership" in README before editing them.
+#
 # No proxy nodes are shipped here: the subscription / `proxy-providers` supply
-# them and `include-all` picks them up. See the header of `mihomo.lite.yaml`.
+# them and `include-all` picks them up. For NAS / Docker / headless use
+# `mihomo.headless.yaml`, which enables TUN and the controller explicitly.
 # =====================================================================
 mixed-port: 7890
 allow-lan: true
@@ -86,7 +92,10 @@ geox-url:
 # Crucial: route-exclude-address excludes Tailscale CGNAT and IPv6 ULA from mihomo TUN,
 # ensuring Tailscale peer and MagicDNS traffic flows directly via Tailscale's utun adapter.
 tun:
-  enable: true
+  # GUI clients toggle TUN themselves; keep the portable template off so
+  # importing it never takes over the machine. Headless users should use
+  # mihomo.headless.yaml.
+  enable: false
   stack: mixed
   # Take over both address families; without these the IPv6 traffic bypasses TUN
   # and keeps leaking outside the tunnel.

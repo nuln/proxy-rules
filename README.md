@@ -37,8 +37,9 @@ force-pushed by CI.
 
 | File | Client | Purpose |
 |---|---|---|
-| `mihomo.yaml` | mihomo (Clash Meta) | Full config without bundled nodes: subscription/`proxy-providers` nodes are pulled in by `include-all`; DNS/TUN/sniffer plus 18 `rule-providers` wired to the `mihomo` branch |
-| `mihomo.lite.yaml` | mihomo (Clash Meta) | Lite config: 11 essential rule providers, `include-all`, no bundled nodes; mihomo-only (`include-all` is not supported by Stash) |
+| `mihomo.yaml` | mihomo GUI (Sparkle / Verge / ClashX) | Portable config without bundled nodes: `include-all`, DNS/TUN defaults (TUN off), 18 `rule-providers`. GUI clients may override TUN/DNS/ports/geo — see “Client ownership”. |
+| `mihomo.lite.yaml` | mihomo mobile GUI | Lite config: 11 providers, `include-all`, TUN off; mihomo-only (`include-all` is not supported by Stash) |
+| `mihomo.headless.yaml` | NAS / Docker / Linux | Headless config: TUN **on**, `external-controller`, `find-process-mode`, full DNS/sniffer/geo. Requires `NET_ADMIN` + `/dev/net/tun`; change `secret` and add `authentication`. |
 | `stash.yaml` | Stash | Stash-safe template: same rules/providers/DNS, but no `tun`, `sniffer`, `include-all`, `geox-url`, `profile`, `unified-delay`, `tcp-concurrent`, `fake-ip-range6`, or `proxy-server-nameserver`. No bundled nodes. |
 | `shadowrocket.conf` | Shadowrocket | Multi-node standalone config: example `[Proxy]` nodes plus `Select`(default -> Fallback)/`Auto`(url-latency-benchmark)/`Fallback`(available) groups; rules reference the `shadowrocket` branch |
 | `shadowrocket.rule.module` | Shadowrocket | Rules-only module referencing the `shadowrocket` branch. Requires a policy group named `Select`; modules cannot use the built-in `Proxy` policy |
@@ -46,8 +47,9 @@ force-pushed by CI.
 ## Import URLs
 
 ```text
-mihomo:                    https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.yaml
-mihomo (lite):             https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.lite.yaml
+mihomo (GUI):              https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.yaml
+mihomo (lite mobile):      https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.lite.yaml
+mihomo (headless):         https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.headless.yaml
 stash:                     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/stash.yaml
 shadowrocket (conf):       https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.conf
 shadowrocket (module):     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.rule.module
@@ -170,6 +172,10 @@ curl -v https://pve.nuln.dev   # reaches the intended DIRECT path or home node
 
 ### macOS: TUN and system proxy
 
+`mihomo.yaml` ships with `tun.enable: false`; Sparkle/Verge/ClashX toggle TUN in the app,
+and `mihomo.headless.yaml` enables it for NAS/Docker. The TUN fields in the portable file
+are defaults for clients that honor them.
+
 Mihomo's `tun.route-exclude-address` (`100.64.0.0/10` and `fd7a:115c:a1e0::/48`) prevents TUN auto-routing from intercepting Tailscale mesh traffic.
 Both address families are routed into TUN (`ipv6: true`, `dns.fake-ip-range6`, `tun.inet6-address`), so IPv6 traffic is not leaked around the tunnel. In pure TUN mode (system proxy disabled), all applications—including browsers and terminal utilities—reach Tailscale nodes seamlessly.
 
@@ -225,9 +231,43 @@ Importing `mihomo.yaml` / `mihomo.lite.yaml` directly into Stash is not supporte
 `include-all`, `tun.stack`, `sniffer`, and `geox-url` are mihomo extensions. Clash apps
 built on the mihomo core accept both files as-is.
 
+## Client ownership
+
+Only `proxies`, `proxy-groups`, `rules`, and `rule-providers` are normally used as-is.
+TUN, DNS, ports, the controller, sniffer, geo data, profile persistence, and log level are
+runtime state that the client usually owns or rewrites. Verify against the client version;
+the values below are defaults, not guarantees.
+
+| Config | Sparkle | Stash | Android mihomo GUI | NAS / Docker |
+|---|---|---|---|---|
+| `proxies` / groups / rules / providers | ✅ | ✅ | ✅ | ✅ |
+| `tun.*` | 🔁 app TUN settings | ❌ omitted | 🔁 app VPN/TUN | ✅ |
+| `dns.*` | 🔁 `controlDns` | ✅ (compatible subset) | 🔁 app DNS | ✅ |
+| `sniffer.*` | 🔁 `controlSniff` | ❌ | 🔁 app | ✅ |
+| ports / `allow-lan` / controller / secret | 🔁 app | 🔁 app | 🔁 app | ✅ |
+| `log-level` / `mode` / `ipv6` | 🔁 app | 🔁 app | 🔁 app | ✅ |
+| `profile.store-*` / `geox-url` / `find-process-mode` | 🔁 app | ❌ | 🔁 app | ✅ |
+| `unified-delay` / `tcp-concurrent` | 🔁 app | ❌ | 🔁 app | ✅ |
+| `dns.fake-ip-range6` / `proxy-server-nameserver` | 🔁 may be dropped | ❌ | 🔁 may be dropped | ✅ |
+
+Practical consequences:
+
+- **Sparkle**: set TUN/MTU/`route-exclude-address`, DNS, sniffer, geo, controller, ports,
+  `unified-delay`, `tcp-concurrent`, and `log-level` in Sparkle itself. A subscription
+  cannot reliably change them; `controlDns` / `controlSniff` / TUN override the profile.
+- **Stash**: use `stash.yaml` or tower's Stash target. Enable TUN in the app; do not put
+  mihomo-only keys in the Stash config.
+- **Android mihomo GUI**: the app owns the VPN/TUN service, ports, DNS, and controller;
+  the profile is effectively nodes + groups + rules + providers.
+- **NAS / Docker**: use `mihomo.headless.yaml`. It is authoritative and needs
+  `NET_ADMIN`, `/dev/net/tun`, and `net.ipv4.ip_forward=1` when acting as a gateway.
+  Change `secret` and add `authentication` before exposing the controller/proxy port.
+
 ## Client defaults
 
-Both mihomo configs now use:
+The portable mihomo configs (`mihomo.yaml` / `mihomo.lite.yaml`) keep TUN **off** so
+importing a subscription cannot take over the machine; `mihomo.headless.yaml` turns it on
+explicitly. They also use:
 
 - `log-level: warning` to keep mobile logs small and battery-friendly.
 - `unified-delay: true` and `tcp-concurrent: true` for comparable node latency and faster
@@ -241,11 +281,16 @@ Both mihomo configs now use:
 - Correct DoH paths (`https://doh.pub/dns-query`); a bare `https://doh.pub` returns a 302
   HTML page, not a DNS response.
 
+GUI clients may override any of the above (especially Sparkle's DNS/sniffer/TUN/geo
+settings); the headless file is the one that is used exactly as written.
+
 ## Notes
 
-- `mihomo.yaml` / `mihomo.lite.yaml` no longer ship proxy nodes. Supply them through your
-  subscription or a `proxy-providers` block; `include-all` pulls them into `Select`,
-  `Auto`, and `Fallback`. Never commit real credentials.
+- `mihomo.yaml` / `mihomo.lite.yaml` / `mihomo.headless.yaml` no longer ship proxy nodes.
+  Supply them through your subscription or a `proxy-providers` block; `include-all` pulls
+  them into `Select`, `Auto`, and `Fallback`. Never commit real credentials.
+- `mihomo.headless.yaml` contains a placeholder `secret` and a commented `authentication`
+  block. Change both before exposing the controller or proxy port beyond localhost/LAN.
 - The `custom-home` rule set is empty by default. It is emitted as an empty `payload:` so
   the rule-provider URL stays valid before you add home-only domains.
 - mihomo `GEOIP,CN` uses its auto-managed GeoIP database by default; `geox-url` only changes

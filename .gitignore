@@ -9,6 +9,7 @@ __pycache__/
 # Client configuration examples are intentionally tracked on master
 !/mihomo.yaml
 !/mihomo.lite.yaml
+!/mihomo.headless.yaml
 !/stash.yaml
 !/shadowrocket.conf
 !/shadowrocket.rule.module

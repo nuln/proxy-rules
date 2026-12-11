@@ -1,8 +1,11 @@
 # =====================================================================
-# Lite mihomo configuration consuming rules from the `mihomo` branch.
+# Lite mihomo configuration for mobile GUI clients.
 # Uses `include-all: true` to automatically absorb subscription proxies.
-# mihomo-only: Stash does not support `include-all`; tower generates a
-# separate Stash config for that client.
+#
+# Mobile apps own TUN/VPN, ports, DNS, controller and log level; TUN is kept
+# off here so importing the profile does not take over the device. Stash does
+# not support `include-all`; tower generates a separate Stash config, and
+# `stash.yaml` is available for direct import.
 # =====================================================================
 mixed-port: 7890
 allow-lan: true
@@ -76,7 +79,8 @@ geox-url:
 # Crucial: route-exclude-address excludes Tailscale CGNAT and IPv6 ULA from mihomo TUN,
 # ensuring Tailscale peer and MagicDNS traffic flows directly via Tailscale's utun adapter.
 tun:
-  enable: true
+  # Mobile apps own the VPN/TUN service; keep the template off.
+  enable: false
   stack: mixed
   # Take over both address families (IPv4 + IPv6); see mihomo.yaml.
   auto-route: true

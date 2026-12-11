@@ -1,0 +1,318 @@
+# =====================================================================
+# Headless mihomo configuration for NAS / Docker / Linux servers.
+#
+# This file is the source of truth: there is no GUI to override TUN, DNS,
+# ports, the controller, geo data or log level. Use it with:
+#   - NET_ADMIN and /dev/net/tun (TUN requires them)
+#   - sysctl net.ipv4.ip_forward=1 if the NAS routes LAN traffic
+#   - pid: host if you rely on PROCESS-NAME rules (`find-process-mode`)
+#
+# Do NOT import this into Sparkle / Clash Verge / Stash: it enables TUN and
+# the external controller on purpose. GUI clients should use mihomo.yaml.
+#
+# Change `secret` and add `authentication` before exposing the controller or
+# the mixed port beyond localhost/LAN.
+# =====================================================================
+mixed-port: 7890
+allow-lan: true
+# Uncomment and change before sharing the proxy port with the LAN:
+# authentication:
+#   - "user:change-me"
+mode: rule
+log-level: warning
+external-controller: 0.0.0.0:9090
+# CHANGE ME before deploying; the API is otherwise open on the LAN.
+secret: "CHANGE_ME_BEFORE_DEPLOY"
+find-process-mode: always
+# IPv6: dual-stack listener + IPv6 outbound. AAAA lookups are resolved normally,
+# so IPv6-only services and CMIN2/IPv6-optimized routes work end to end.
+ipv6: true
+# Compare node latency on the same basis and set up dual-stack connections faster.
+unified-delay: true
+tcp-concurrent: true
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  # IPv6 fake-IP range for AAAA answers (kept inside the tunnel).
+  fake-ip-range6: fc00::/18
+  # Bootstrap resolvers must be reachable **without** going through the tunnel.
+  # Only plain IPv4 addresses are safe here: DoH/TLS endpoints are not resolved yet,
+  # and IPv6 resolvers would break hosts without IPv6 connectivity.
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    # IPv4 DoH / DoT (works everywhere)
+    - tls://223.5.5.5
+    - https://doh.pub/dns-query
+    # IPv6 DoT (reached over IPv6 when the network supports it)
+    - tls://[240e:4c:4008::1]
+    - tls://[2408:8000:1000:8000::1]
+    # IPv4 DoH fallback kept for IPv6-less networks
+    - https://dns.alidns.com/dns-query
+  # Resolve proxy node domains separately: do not let fake-IP or domestic
+  # pollution affect the hostname of the node you are dialling.
+  proxy-server-nameserver:
+    - https://doh.pub/dns-query
+    - tls://223.5.5.5
+  # MagicDNS exists only on Tailscale's 100.100.100.100; public DoH cannot resolve *.ts.net
+  nameserver-policy:
+    "+.ts.net":
+      - 100.100.100.100
+  # Keep ts.net out of fake-IP; DIRECT needs the real tailnet IP
+  fake-ip-filter:
+    - "+.ts.net"
+    # Local, time, captive-portal and vendor connectivity checks should get real
+    # answers instead of a fake-IP. If you use `.lan` / `.local`, also point
+    # nameserver-policy at your router (e.g. "+.lan": 192.168.1.1).
+    - "+.lan"
+    - "+.local"
+    - "+.localdomain"
+    - "time.*.com"
+    - "ntp.*.com"
+    - "+.market.xiaomi.com"
+    - "captive.apple.com"
+    - "connectivitycheck.gstatic.com"
+    # `+.nuln.dev` is intentionally NOT filtered. A fake-IP is what keeps the
+    # domain name alive for rule matching, so specific subdomains (pve, unraid,
+    # ...) can be sent to a home Xray node by DOMAIN-SUFFIX, including names
+    # that have no public A record at all. Do not add it back just to make
+    # dig/ping show a "real" address. Note: mihomo wildcards are only
+    # `+.domain` / `*.domain`; a bare `*` is a literal domain and matches nothing.
+    # cloudflared Tunnel / WARP need the real edge IP, not a fake-IP
+    - "+.argotunnel.com"
+    - "+.cfargotunnel.com"
+    - "+.cloudflare-dns.com"
+
+# Download geo data from jsDelivr instead of GitHub releases, which is often
+# unreachable on Chinese mobile networks and inside Docker without a proxy yet.
+geox-url:
+  geoip: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat
+  geosite: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat
+  mmdb: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb
+  asn: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb
+
+# TUN configuration: mixed stack with auto-routing (IPv4 + IPv6).
+# Crucial: route-exclude-address excludes Tailscale CGNAT and IPv6 ULA from mihomo TUN,
+# ensuring Tailscale peer and MagicDNS traffic flows directly via Tailscale's utun adapter.
+tun:
+  enable: true
+  stack: mixed
+  # Take over both address families; without these the IPv6 traffic bypasses TUN
+  # and keeps leaking outside the tunnel.
+  auto-route: true
+  auto-detect-interface: true
+  # 1400 avoids IP packet fragmentation across PPPoE (1492), IPv6, WireGuard, and mobile hotspots.
+  mtu: 1400
+  inet4-address:
+    - 172.19.0.1/30
+  inet6-address:
+    - fdfe:dcba:9876::1/126
+  # macOS / Windows: also add the IPv6 default route
+  strict-route: true
+  dns-hijack:
+    - any:53
+  # Tailscale CGNAT (IPv4) and Tailscale ULA (IPv6) must stay outside the tunnel
+  route-exclude-address:
+    - 100.64.0.0/10
+    - fd7a:115c:a1e0::/48
+
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  force-dns-mapping: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80, 443]
+    TLS:
+      ports: [443]
+    QUIC:
+      ports: [443]
+  skip-domain:
+    - "+.push.apple.com"
+
+
+# No `proxies` block: the subscription or a `proxy-providers` entry supplies
+# nodes, and `include-all` pulls them into each group. Keeps this file valid
+# even before you add nodes, and avoids shipping placeholder credentials.
+proxy-groups:
+- name: Select
+  type: select
+  proxies:
+  - Fallback
+  - Auto
+  include-all: true
+- name: Auto
+  type: url-test
+  include-all: true
+  url: http://www.gstatic.com/generate_204
+  interval: 600
+  tolerance: 50
+  lazy: true
+- name: Fallback
+  type: fallback
+  include-all: true
+  url: http://www.gstatic.com/generate_204
+  interval: 600
+  lazy: true
+
+
+rule-providers:
+  # Home-only domains (pve / unraid / ...) that should go through a home node.
+  # The list is intentionally empty by default; add entries in
+  # `individual/custom-home.list`. Change the rule policy below from `Select`
+  # to your home group when one exists.
+  custom-home:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-home.txt
+    interval: 86400
+  # Custom high-priority DIRECT: Tailscale, Cloudflare Tunnel/WARP, Domestic AI, PT Trackers, nuln.dev
+  custom-direct:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-direct.txt
+    interval: 86400
+  # Custom high-priority PROXY: Coding AI/agents, Frontier LLMs, AI Gateways/Hubs, Multimodal AI, PT Web/images
+  custom-proxy:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-proxy.txt
+    interval: 86400
+  reject:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/reject.txt
+    interval: 86400
+  security:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/security.txt
+    interval: 86400
+  private:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/private.txt
+    interval: 86400
+  lancidr:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/lancidr.txt
+    interval: 86400
+  icloud:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/icloud.txt
+    interval: 86400
+  apple:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/apple.txt
+    interval: 86400
+  google:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/google.txt
+    interval: 86400
+  telegramcidr:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/telegramcidr.txt
+    interval: 86400
+  gfw:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/gfw.txt
+    interval: 86400
+  greatfire:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/greatfire.txt
+    interval: 86400
+  tld-not-cn:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/tld-not-cn.txt
+    interval: 86400
+  proxy:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/proxy.txt
+    interval: 86400
+  direct:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/direct.txt
+    interval: 86400
+  cncidr:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/cncidr.txt
+    interval: 86400
+  china-ip-list:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/china_ip_list.txt
+    interval: 86400
+
+rules:
+  # Home-only domains first: they must win over the `nuln.dev` DIRECT catch-all
+  # in custom-direct. Empty by default.
+  - RULE-SET,custom-home,Select
+  # Custom high-priority DIRECT (Tailscale, Cloudflare Tunnel/WARP, Domestic AI, PT Trackers, nuln.dev)
+  - RULE-SET,custom-direct,DIRECT
+  # Custom high-priority PROXY (Coding AI/agents, Frontier LLMs, AI Gateways/Hubs, Multimodal AI, PT Web/images)
+  - RULE-SET,custom-proxy,Select
+  # LAN & private
+  - RULE-SET,private,DIRECT
+  - RULE-SET,lancidr,DIRECT,no-resolve
+  # ads & security threats
+  - RULE-SET,reject,REJECT
+  - RULE-SET,security,REJECT
+  # Apple / iCloud reachable directly
+  - RULE-SET,icloud,DIRECT
+  - RULE-SET,apple,DIRECT
+  # Google
+  - RULE-SET,google,Select
+  # Telegram IP ranges
+  - RULE-SET,telegramcidr,Select,no-resolve
+  # proxied domains
+  - RULE-SET,gfw,Select
+  - RULE-SET,greatfire,Select
+  - RULE-SET,tld-not-cn,Select
+  - RULE-SET,proxy,Select
+  # China domains
+  - RULE-SET,direct,DIRECT
+  # China IP ranges (two sources) + GeoIP fallback
+  - RULE-SET,cncidr,DIRECT,no-resolve
+  - RULE-SET,china-ip-list,DIRECT,no-resolve
+  - GEOIP,CN,DIRECT
+  # final fallback
+  - MATCH,DIRECT
+
