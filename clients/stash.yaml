@@ -1,0 +1,36 @@
+# =====================================================================
+# Client runtime for Stash. Stash does not accept mihomo-only keys:
+# no tun, sniffer, geox-url, profile, unified-delay, tcp-concurrent,
+# fake-ip-range6 or proxy-server-nameserver.
+# =====================================================================
+
+allow-lan: false
+log-level: warning
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  nameserver:
+  - tls://223.5.5.5
+  - https://doh.pub/dns-query
+  - https://dns.alidns.com/dns-query
+  nameserver-policy:
+    +.ts.net:
+    - 100.100.100.100
+  fake-ip-filter:
+  - +.ts.net
+  - +.lan
+  - +.local
+  - +.localdomain
+  - time.*.com
+  - ntp.*.com
+  - +.market.xiaomi.com
+  - captive.apple.com
+  - connectivitycheck.gstatic.com
+  - +.argotunnel.com
+  - +.cfargotunnel.com
+  - +.cloudflare-dns.com

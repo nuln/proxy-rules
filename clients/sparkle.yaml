@@ -1,0 +1,84 @@
+# =====================================================================
+# Client runtime for Sparkle / desktop mihomo GUI.
+# tower merges this over common/base.yaml. Sparkle itself may override TUN,
+# DNS, sniffer, geo, ports and controller; these are defaults.
+# =====================================================================
+
+unified-delay: true
+tcp-concurrent: true
+profile:
+  store-selected: true
+  store-fake-ip: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-range6: fc00::/18
+  default-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  nameserver:
+  - tls://223.5.5.5
+  - https://doh.pub/dns-query
+  - tls://[240e:4c:4008::1]
+  - tls://[2408:8000:1000:8000::1]
+  - https://dns.alidns.com/dns-query
+  proxy-server-nameserver:
+  - https://doh.pub/dns-query
+  - tls://223.5.5.5
+  nameserver-policy:
+    +.ts.net:
+    - 100.100.100.100
+  fake-ip-filter:
+  - +.ts.net
+  - +.lan
+  - +.local
+  - +.localdomain
+  - time.*.com
+  - ntp.*.com
+  - +.market.xiaomi.com
+  - captive.apple.com
+  - connectivitycheck.gstatic.com
+  - +.argotunnel.com
+  - +.cfargotunnel.com
+  - +.cloudflare-dns.com
+geox-url:
+  geoip: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat
+  geosite: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat
+  mmdb: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb
+  asn: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb
+tun:
+  enable: false
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  mtu: 1400
+  inet4-address:
+  - 172.19.0.1/30
+  inet6-address:
+  - fdfe:dcba:9876::1/126
+  strict-route: true
+  dns-hijack:
+  - any:53
+  route-exclude-address:
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  force-dns-mapping: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports:
+      - 80
+      - 443
+    TLS:
+      ports:
+      - 443
+    QUIC:
+      ports:
+      - 443
+  skip-domain:
+  - +.push.apple.com
