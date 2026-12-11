@@ -37,22 +37,32 @@ force-pushed by CI.
 
 | File | Client | Purpose |
 |---|---|---|
-| `mihomo.yaml` | mihomo GUI (Sparkle / Verge / ClashX) | Portable config without bundled nodes: `include-all`, DNS/TUN defaults (TUN off), 18 `rule-providers`. GUI clients may override TUN/DNS/ports/geo — see “Client ownership”. |
-| `mihomo.lite.yaml` | mihomo mobile GUI | Lite config: 11 providers, `include-all`, TUN off; mihomo-only (`include-all` is not supported by Stash) |
-| `mihomo.headless.yaml` | NAS / Docker / Linux | Headless config: TUN **on**, `external-controller`, `find-process-mode`, full DNS/sniffer/geo. Requires `NET_ADMIN` + `/dev/net/tun`; change `secret` and add `authentication`. |
-| `stash.yaml` | Stash | Stash-safe template: same rules/providers/DNS, but no `tun`, `sniffer`, `include-all`, `geox-url`, `profile`, `unified-delay`, `tcp-concurrent`, `fake-ip-range6`, or `proxy-server-nameserver`. No bundled nodes. |
+| `common/base.yaml` | shared (full) | Full rule order, `rule-providers` and base defaults (`mixed-port` / `allow-lan` / `mode` / `log-level`). No `proxies` / `proxy-groups`. |
+| `common/lite.yaml` | shared (lite) | Lite rule order + core providers for mobile / Stash. |
+| `clients/sparkle.yaml` | Sparkle / desktop mihomo GUI | Client runtime: DNS / TUN (TUN off) / sniffer / geo / profile. |
+| `clients/android.yaml` | ClashMetaForAndroid / FlClash | Client runtime for Android GUI (app owns TUN). |
+| `clients/stash.yaml` | Stash | Stash-safe runtime: no `tun` / `sniffer` / `geox-url` / `profile` / `unified-delay` / `tcp-concurrent` / `fake-ip-range6` / `proxy-server-nameserver`. |
+| `clients/nas.yaml` | NAS / Docker / Linux | Headless runtime: TUN **on**, `external-controller`, `find-process-mode`. Requires `NET_ADMIN` + `/dev/net/tun`; change `secret`. |
 | `shadowrocket.conf` | Shadowrocket | Multi-node standalone config: example `[Proxy]` nodes plus `Select`(default -> Fallback)/`Auto`(url-latency-benchmark)/`Fallback`(available) groups; rules reference the `shadowrocket` branch |
 | `shadowrocket.rule.module` | Shadowrocket | Rules-only module referencing the `shadowrocket` branch. Requires a policy group named `Select`; modules cannot use the built-in `Proxy` policy |
+
+> `common/*` and `clients/*` are consumed by **tower**, which injects `proxies` /
+> `proxy-groups` and merges `common` + the matching `clients/<kind>.yaml`.
+> They are not standalone configs and cannot be imported directly by a client.
 
 ## Import URLs
 
 ```text
-mihomo (GUI):              https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.yaml
-mihomo (lite mobile):      https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.lite.yaml
-mihomo (headless):         https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.headless.yaml
-stash:                     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/stash.yaml
 shadowrocket (conf):       https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.conf
 shadowrocket (module):     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.rule.module
+
+# tower 使用（不是客户端直接导入的完整配置）
+common (full):             https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/common/base.yaml
+common (lite):             https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/common/lite.yaml
+clients (sparkle):         https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/clients/sparkle.yaml
+clients (android):         https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/clients/android.yaml
+clients (stash):           https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/clients/stash.yaml
+clients (nas):             https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/clients/nas.yaml
 
 rule sets (mihomo):        https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/<file>
 rule sets (Shadowrocket):  https://cdn.jsdelivr.net/gh/nuln/proxy-rules@shadowrocket/<file>
@@ -80,7 +90,7 @@ the file format, the existing lists, and the steps for adding a new list.
 - Pushing to `individual` does not trigger a build: the workflows only exist on `master`, and a
   `push` event runs the workflow file from the pushed ref. Run `mihomo.yml` /
   `shadowrocket.yml` manually from Actions, or wait for the daily 08:00 Beijing time schedule.
-- Client configs (`mihomo.yaml`, `mihomo.lite.yaml`, `shadowrocket.conf`) are served straight
+- Rule/client fragments (`common/*`, `clients/*`, `shadowrocket.conf`) are served straight
   from `master` by jsDelivr, so editing them takes effect on the next subscription refresh —
   no rebuild required.
 - Never edit `mihomo` or `shadowrocket` directly; CI force-pushes both branches.
