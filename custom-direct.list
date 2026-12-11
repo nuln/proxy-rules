@@ -76,8 +76,8 @@ DOMAIN-SUFFIX,quark.cn
 # ========================================================
 # 4. PT 下载与做种相关 (Tracker 汇报直连保绿灯)
 # ========================================================
-DOMAIN-KEYWORD,announce
-DOMAIN-KEYWORD,torrent
+# Keep only the narrow tracker keyword: `announce` and `torrent` matched any
+# hostname containing those words. Explicit tracker hosts stay below.
 DOMAIN-KEYWORD,tracker
 DOMAIN-SUFFIX,tracker.m-team.cc
 DOMAIN-SUFFIX,tracker.m-team.io

@@ -25,7 +25,7 @@ use `behavior: classical`. Do not use `behavior: domain` for these files.
 
 ## Rule Lists
 
-All custom individual rules are consolidated into two structured lists:
+All custom individual rules are consolidated into three structured lists:
 
 ### `custom-direct.list`
 
@@ -34,8 +34,16 @@ High-priority DIRECT rules that must bypass the proxy:
 1. **Tailscale & MagicDNS**: Private tailnet and CGNAT (`100.64.0.0/10`, `ts.net`)
 2. **Cloudflare Special Services**: Cloudflare Tunnel (`argotunnel.com`, `trycloudflare.com`), WARP enrollment, DoH endpoints, and tunnel edge CIDR (`198.41.128.0/17`)
 3. **Domestic AI Services**: Chinese LLM services (DeepSeek, Kimi `kimi.ai`, Tongyi `tongyi.ai`, MiniMax `minimax.io`, GLM `zhipuai.cn`, Doubao, 01.ai, Kling, Stepfun, etc.) placed before `tld-not-cn` to prevent misrouting via `.ai`/`.io`
-4. **PT Trackers**: BitTorrent tracker announce endpoints to preserve connectability and direct P2P transfers
+4. **PT Trackers**: `DOMAIN-KEYWORD,tracker` plus explicit `tracker.m-team.*` hosts to preserve connectability and direct P2P transfers
 5. **Private Domains**: Personal domain services (e.g. `nuln.dev`)
+
+### `custom-home.list`
+
+Home-only domains that must be routed by a home node, evaluated **before**
+`custom-direct` so they win over the `nuln.dev` DIRECT catch-all. The list is empty by
+default; add `DOMAIN-SUFFIX,pve.nuln.dev`, `DOMAIN-SUFFIX,unraid.nuln.dev`, or home
+`IP-CIDR` entries as needed. The mihomo build emits a valid empty `payload:` while the
+list is empty; the Shadowrocket build has no `custom-home` reference and skips it.
 
 ### `custom-proxy.list`
 
@@ -55,5 +63,7 @@ High-priority PROXY rules that must be routed through your proxy nodes:
 - A push to this branch does not trigger a build. Run `mihomo.yml` / `shadowrocket.yml`
   manually from Actions, or wait for the daily 08:00 Beijing time schedule.
 - The build strips comments; lines starting with `#` and blank lines are ignored.
+- Empty lists are still emitted by the mihomo build as an empty `payload:` so a
+  placeholder such as `custom-home.list` resolves; the Shadowrocket build skips them.
 - Never edit the `mihomo` or `shadowrocket` branches directly. Both are force-pushed by CI.
 - Output file name equals the source file name: `foo.list` becomes `foo.txt`.

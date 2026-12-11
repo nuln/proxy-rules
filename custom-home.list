@@ -1,0 +1,14 @@
+# ========================================================
+# Home-only domains that must be routed by the home node
+# ========================================================
+# This list is intentionally empty. Add the self-hosted names that should go
+# through a home Xray node, one per line, e.g.:
+#
+#   DOMAIN-SUFFIX,pve.nuln.dev
+#   DOMAIN-SUFFIX,unraid.nuln.dev
+#   IP-CIDR,192.168.1.0/24,no-resolve
+#
+# It is evaluated before custom-direct, so these rules win over the
+# `DOMAIN-SUFFIX,nuln.dev` DIRECT catch-all. The generated custom-home.txt is
+# a valid empty payload until you add entries. Change the rule policy in the
+# client config from `Select` to your home group when one exists.
