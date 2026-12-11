@@ -1,8 +1,13 @@
 # Tower：common / clients 拆分改造任务书
 
 > 交给实现方（另一个 AI）的完整任务说明。
-> 当前 `common/`、`clients/` 仅存在于本机工作区，**尚未提交/推送 GitHub**。
-> 在 tower 支持新结构之前，不要推送这些文件，否则旧版 tower 可能报错。
+>
+> **状态：已完成（2026-12-11）**
+> - `common/`、`clients/` 已推送 `master`；
+> - tower 已实现客户端识别、合并与白名单，并先于仓库文件上线（带回退）；
+> - 根目录旧 `mihomo.yaml` / `mihomo.lite.yaml` / `mihomo.headless.yaml` / `stash.yaml`
+>   已删除，`shadowrocket.conf` 保留；
+> - tower 侧的旧文件回退已移除，直接读取 `common/*` 与 `clients/*`。
 
 ## 1. 目标
 
@@ -109,12 +114,8 @@ TEMPLATE_FILES = {
 };
 ```
 
-增加 fallback：新路径 404 时回退旧文件，保证 tower 可以先上线：
-
-```text
-common/base.yaml  -> mihomo.yaml
-common/lite.yaml  -> mihomo.lite.yaml
-```
+> 历史：上线过渡期曾回退 `mihomo.yaml` / `mihomo.lite.yaml`。
+> 这两个文件已删除，tower 的 fallback 也已移除，现在只读取 `common/*`。
 
 `parseMihomoRuleTemplate` 需要额外解析 `basics`：
 
@@ -372,11 +373,12 @@ client 文件是供应链输入：
 
 ### F13. 发布顺序 / 兼容
 
-1. tower 先实现并部署，带 fallback（新文件不存在时使用旧 `mihomo.yaml` / `mihomo.lite.yaml`）；
-2. 确认 tower 稳定后，再推送 `common/` / `clients/` 到 proxy-rules master；
-3. 最后再决定是否移除旧的 `mihomo.yaml` / `mihomo.lite.yaml` / `stash.yaml`。
+1. ~~tower 先实现并部署，带 fallback~~（已完成，fallback 已移除）；
+2. ~~推送 `common/` / `clients/` 到 proxy-rules master~~（已完成）；
+3. ~~移除旧的 `mihomo.yaml` / `mihomo.lite.yaml` / `mihomo.headless.yaml` / `stash.yaml`~~
+   （已完成，`shadowrocket.conf` 保留）。
 
-**不要先推仓库**，否则旧 tower 可能因模板路径/字段变化报错。
+当前状态：tower 与 proxy-rules 均已切换完成。
 
 ### F14. 需要改动的文件
 
