@@ -28,6 +28,7 @@ force-pushed by CI.
 | security.txt (malware/mining/phishing, deduped against all core sets) | [URLhaus](https://urlhaus.abuse.ch/) / [adblock-nocoin](https://github.com/hoshsadiq/adblock-nocoin-list) / [Phishing Army](https://phishing.army/) / [OpenPhish](https://openphish.com/) |
 | custom-direct.txt (Tailscale, Cloudflare Tunnel/WARP, domestic AI, PT trackers, nuln.dev) | `individual` branch: `custom-direct.list` |
 | custom-proxy.txt (Coding AI/agents, frontier LLMs, AI hubs, multimodal AI, PT web, crypto/web3) | `individual` branch: `custom-proxy.list` |
+| custom-home.txt (home-only domains such as `pve.nuln.dev` / `unraid.nuln.dev`; empty by default) | `individual` branch: `custom-home.list` |
 
 > Build logic is equivalent to clash-rules' run.yml (`full:` = exact match,
 > `domain:`/bare domain = suffix including itself), built directly from the sources above.
@@ -36,8 +37,8 @@ force-pushed by CI.
 
 | File | Client | Purpose |
 |---|---|---|
-| `mihomo.yaml` | mihomo (Clash Meta) | Standalone full example: example Reality nodes, DNS, `Select`(select)/`Auto`(url-test)/`Fallback`(fallback) groups, and 18 `rule-providers` wired to the `mihomo` branch |
-| `mihomo.lite.yaml` | mihomo (Clash Meta) | Standalone lite example: same nodes/groups plus 11 essential rule providers; the `include-all` group auto-absorbs your proxies |
+| `mihomo.yaml` | mihomo (Clash Meta) | Full config without bundled nodes: subscription/`proxy-providers` nodes are pulled in by `include-all`; DNS/TUN/sniffer plus 18 `rule-providers` wired to the `mihomo` branch |
+| `mihomo.lite.yaml` | mihomo (Clash Meta) | Lite config: 11 essential rule providers, `include-all`, no bundled nodes; mihomo-only (`include-all` is not supported by Stash) |
 | `shadowrocket.conf` | Shadowrocket | Multi-node standalone config: example `[Proxy]` nodes plus `Select`(default -> Fallback)/`Auto`(url-latency-benchmark)/`Fallback`(available) groups; rules reference the `shadowrocket` branch |
 | `shadowrocket.rule.module` | Shadowrocket | Rules-only module referencing the `shadowrocket` branch. Requires a policy group named `Select`; modules cannot use the built-in `Proxy` policy |
 
@@ -56,6 +57,7 @@ custom-direct (mihomo):       https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihom
 custom-direct (Shadowrocket): https://cdn.jsdelivr.net/gh/nuln/proxy-rules@shadowrocket/custom-direct.txt
 custom-proxy (mihomo):        https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-proxy.txt
 custom-proxy (Shadowrocket):  https://cdn.jsdelivr.net/gh/nuln/proxy-rules@shadowrocket/custom-proxy.txt
+custom-home (mihomo):         https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-home.txt
 ```
 
 In Shadowrocket: Config -> Modules/Profiles -> `+` -> paste the URL.
@@ -68,6 +70,8 @@ the file format, the existing lists, and the steps for adding a new list.
 
 - The build checks out `individual` and merges its `*.list` files into both generated branches.
 - `individual/*.list` uses Surge-style rule lines without a policy.
+- Empty lists are still emitted by the mihomo build as a valid empty `payload:` (used by
+  the `custom-home` placeholder); the Shadowrocket build skips them.
 - A new list also needs a `RULE-SET` entry in the client configuration that should consume it.
 - Pushing to `individual` does not trigger a build: the workflows only exist on `master`, and a
   `push` event runs the workflow file from the pushed ref. Run `mihomo.yml` /
@@ -80,20 +84,20 @@ the file format, the existing lists, and the steps for adding a new list.
 ## Cloudflare notes
 
 `cloudflared` Tunnel, Zero Trust / WARP enrollment, and Cloudflare DoH must be routed
-DIRECT. The rule source is `individual/cloudflare.list`; the master configurations
-reference the generated `cloudflare.txt` immediately after `tailscale.txt` and before
-`gfw`/`proxy`.
+DIRECT. They live in `individual/custom-direct.list` and are published as
+`custom-direct.txt`; both client configs reference `RULE-SET,custom-direct,DIRECT`
+before the `gfw`/`proxy` sets.
 
 The ordering matters and is not cosmetic: `cfargotunnel.com`, `trycloudflare.com`,
 `cloudflareclient.com`, `cloudflareaccess.com`, `cloudflare-gateway.com`,
 `cloudflare-dns.com`, and `one.one.one.one` all already exist on the generated
-`proxy.txt`/`gfw.txt` lists. Both clients stop at the first match, so `cloudflare.txt`
+`proxy.txt`/`gfw.txt` lists. Both clients stop at the first match, so `custom-direct`
 must win the race to keep tunnels and zero-trust mesh direct.
 
-- mihomo: classical provider `cloudflare`, `RULE-SET,cloudflare,DIRECT`, plus
+- mihomo: `RULE-SET,custom-direct,DIRECT`, plus
   `+.argotunnel.com`, `+.cfargotunnel.com`, `+.cloudflare-dns.com` in `fake-ip-filter`
   so `cloudflared` dials the real edge IP.
-- Shadowrocket: `RULE-SET` for `cloudflare.txt` -> `Direct`.
+- Shadowrocket: `RULE-SET` for `custom-direct.txt` -> `Direct`.
 
 The list carries the Tunnel endpoint range `198.41.128.0/17`, because Tunnel endpoints
 (`region1/region2.v2.argotunnel.com`) resolve into it. That range has zero overlap with
@@ -107,14 +111,15 @@ the proxy for speed and reliability.
 
 ## Tailscale notes
 
-`*.ts.net` MagicDNS names and `100.64.0.0/10` must be routed DIRECT. The rule source is
-`individual/tailscale.list`; the master configurations already reference the generated
-`tailscale.txt`:
+`*.ts.net` MagicDNS names and `100.64.0.0/10` must be routed DIRECT. They live in
+`individual/custom-direct.list` / `custom-direct.txt`:
 
-- mihomo: classical provider `tailscale` (including daemon `PROCESS-NAME` rules for Linux and macOS), `RULE-SET,tailscale,DIRECT`, MagicDNS nameserver
-  policy (`+.ts.net -> 100.100.100.100`), a fake-IP filter for `+.ts.net`, and TUN `route-exclude-address` (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) with `mtu: 1400`.
-- Shadowrocket: `RULE-SET` for `tailscale.txt`, plus `*.ts.net` and `100.64.0.0/10` in
-  `skip-proxy`.
+- mihomo: `RULE-SET,custom-direct,DIRECT` (contains `ts.net`, `100.64.0.0/10`, and
+  `fd7a:115c:a1e0::/48`), MagicDNS nameserver policy (`+.ts.net -> 100.100.100.100`),
+  a fake-IP filter for `+.ts.net`, and TUN `route-exclude-address`
+  (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) with `mtu: 1400`.
+- Shadowrocket: `RULE-SET` for `custom-direct.txt`, plus `*.ts.net` and `100.64.0.0/10`
+  in `skip-proxy`.
 
 iOS allows only one active VPN. Tailscale must be the active VPN when using `*.ts.net`;
 Shadowrocket cannot be the active VPN at the same time. The rules still matter on macOS,
@@ -139,13 +144,15 @@ The mihomo master configs deliberately do **not** put `+.nuln.dev` in `dns.fake-
   not a bug. Diagnose with `curl -v https://...` and the node logs, not with `ping`.
 
 Rule priority matters: `DOMAIN-SUFFIX,nuln.dev,DIRECT` sits at the top of `rules:` through
-`custom-direct`. A per-host rule such as `DOMAIN-SUFFIX,pve.nuln.dev,PVE` must be placed
-**before** `RULE-SET,custom-direct,DIRECT`, otherwise the catch-all wins and the flow stays
-DIRECT.
+`custom-direct`. The mihomo configs therefore expose a dedicated `custom-home` provider
+(empty by default) evaluated **before** `custom-direct`; put `DOMAIN-SUFFIX,pve.nuln.dev`
+or `DOMAIN-SUFFIX,unraid.nuln.dev` in `individual/custom-home.list`, then change
+`RULE-SET,custom-home,Select` to your home group when one exists. Adding the rule inline
+also works, as long as it stays above `RULE-SET,custom-direct,DIRECT`.
 
-Shadowrocket has no fake-IP mode, but still lists `*.nuln.dev` in `skip-proxy`. That bypasses
-rules entirely, so hosts that must go through a home node have to be removed from
-`skip-proxy` (or split onto a suffix that is not bypassed).
+Shadowrocket has no fake-IP mode and no `custom-home` rule set; its `skip-proxy` no longer
+contains `*.nuln.dev` (custom-direct handles the public entry). Hosts that must go through
+a home node need an explicit `DOMAIN-SUFFIX` rule before the `custom-direct` line.
 
 **Pattern syntax gotcha:** mihomo wildcards are only `+.domain.com` (domain and every
 subdomain) and `*.domain.com` (subdomains only). A bare `*` is a literal domain name that
@@ -176,17 +183,57 @@ Recommended practice: keep system proxy disabled when TUN mode is active. TUN mo
 
 ## PT (Private Tracker) notes
 
-PT traffic is split into two rule sets to separate browsing from BitTorrent protocol traffic:
+PT traffic is split between the two custom lists to separate browsing from BitTorrent
+protocol traffic:
 
-- `pt-direct`: Tracker announce endpoints (`tracker.*`, `tp.*`, `DOMAIN-KEYWORD,announce`) and BitTorrent infrastructure.
-  Must be DIRECT so client announcements carry the real home IP for green-light port forwarding and to avoid account bans.
-- `pt-proxy`: PT web interfaces (M-Team `m-team.cc`, `m-team.io`, etc.), dedicated image hosting (e.g. M-Team image domain `m-team.co`, `ptpimg.me`, `pixhost.to`, etc.), and `.torrent` file downloads.
-  Routed through `Select` proxy so web pages, poster images, and torrent downloads load without GFW or Cloudflare blocking.
+- `custom-direct`: tracker endpoints (the `DOMAIN-KEYWORD,tracker` rule plus explicit
+  `tracker.m-team.cc` / `tracker.m-team.io`) and BitTorrent infrastructure. Must be DIRECT
+  so client announcements carry the real home IP for green-light port forwarding and to
+  avoid account bans.
+- `custom-proxy`: PT web interfaces (M-Team `m-team.cc`, `m-team.io`, etc.), dedicated
+  image hosting (e.g. `m-team.co`, `ptpimg.me`, `pixhost.to`), and `.torrent` downloads.
+  Routed through `Select` so pages, posters, and downloads load without GFW/Cloudflare
+  blocking.
+
+The previously broad `DOMAIN-KEYWORD,announce` and `DOMAIN-KEYWORD,torrent` rules were
+removed; they matched any hostname containing those words. Only `DOMAIN-KEYWORD,tracker`
+remains, together with explicit tracker domains.
 
 All active domains were verified against live DNS and HTTP endpoints on 2026-10-26. Dead or discontinued domains (e.g. `opencd.cc`, `hdchina.org`) were replaced with their active counterparts (`open.cd`, `hdchina.club`).
 
+## Stash and mobile clients
+
+The `tower` subscription service already detects Stash from the User-Agent and renders a
+Stash-specific full config (same rules, but without the `tun` block). No separate
+`stash.yaml` is needed in this repo when the subscription is served by tower.
+
+Importing `mihomo.yaml` / `mihomo.lite.yaml` directly into Stash is not supported:
+`include-all`, `tun.stack`, `fake-ip-range6`, `sniffer`, and `geox-url` are mihomo
+extensions. Use tower's Stash output (or a reduced Stash profile) instead. Clash apps
+built on the mihomo core accept both files as-is.
+
+## Client defaults
+
+Both mihomo configs now use:
+
+- `log-level: warning` to keep mobile logs small and battery-friendly.
+- `unified-delay: true` and `tcp-concurrent: true` for comparable node latency and faster
+  dual-stack connection setup.
+- `profile.store-selected` / `store-fake-ip` so the selected group and fake-IP mappings
+  survive restarts.
+- `dns.proxy-server-nameserver` so proxy node hostnames are resolved separately from
+  fake-IP domains.
+- `geox-url` pointing at jsDelivr, because GitHub releases are often unreachable on
+  Chinese mobile networks and in Docker before the proxy is up.
+- Correct DoH paths (`https://doh.pub/dns-query`); a bare `https://doh.pub` returns a 302
+  HTML page, not a DNS response.
+
 ## Notes
 
-- Replace example node parameters (`server`, `uuid`, `public-key`) with real values.
-  Never commit real credentials.
-- mihomo `GEOIP,CN` uses its auto-managed GeoIP database by default.
+- `mihomo.yaml` / `mihomo.lite.yaml` no longer ship proxy nodes. Supply them through your
+  subscription or a `proxy-providers` block; `include-all` pulls them into `Select`,
+  `Auto`, and `Fallback`. Never commit real credentials.
+- The `custom-home` rule set is empty by default. It is emitted as an empty `payload:` so
+  the rule-provider URL stays valid before you add home-only domains.
+- mihomo `GEOIP,CN` uses its auto-managed GeoIP database by default; `geox-url` only changes
+  where that database is downloaded from.

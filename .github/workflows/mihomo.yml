@@ -183,8 +183,9 @@ jobs:
               lines = [l.strip() for l in f.read_text(encoding="utf-8").splitlines()
                        if l.strip() and not l.lstrip().startswith("#")]
               if not lines:
-                  print(f"SKIP {f.name} (empty)")
-                  continue
+                  # Still emit `payload:` so a placeholder list (custom-home)
+                  # resolves to a valid, empty rule set instead of 404.
+                  print(f"EMPTY {f.name} (empty payload)")
               name = f.stem + ".txt"
               if name in produced:
                   raise SystemExit(f"individual rule file collides with built-in: {name}")

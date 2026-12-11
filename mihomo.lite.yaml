@@ -1,13 +1,21 @@
 # =====================================================================
 # Lite mihomo configuration consuming rules from the `mihomo` branch.
 # Uses `include-all: true` to automatically absorb subscription proxies.
+# mihomo-only: Stash does not support `include-all`; tower generates a
+# separate Stash config for that client.
 # =====================================================================
 mixed-port: 7890
 allow-lan: true
 mode: rule
-log-level: info
+log-level: warning
 # IPv6: dual-stack listener + IPv6 outbound (see mihomo.yaml for the rationale).
 ipv6: true
+unified-delay: true
+tcp-concurrent: true
+
+profile:
+  store-selected: true
+  store-fake-ip: true
 
 dns:
   enable: true
@@ -24,12 +32,16 @@ dns:
   nameserver:
     # IPv4 DoH / DoT (works everywhere)
     - tls://223.5.5.5
-    - https://doh.pub
+    - https://doh.pub/dns-query
     # IPv6 DoT (reached over IPv6 when the network supports it)
     - tls://[240e:4c:4008::1]
     - tls://[2408:8000:1000:8000::1]
     # IPv4 DoH fallback kept for IPv6-less networks
     - https://dns.alidns.com/dns-query
+  # Resolve proxy node domains separately.
+  proxy-server-nameserver:
+    - https://doh.pub/dns-query
+    - tls://223.5.5.5
   # MagicDNS exists only on Tailscale's 100.100.100.100; public DoH cannot resolve *.ts.net
   nameserver-policy:
     "+.ts.net":
@@ -37,6 +49,14 @@ dns:
   # Keep ts.net out of fake-IP; DIRECT needs the real tailnet IP
   fake-ip-filter:
     - "+.ts.net"
+    - "+.lan"
+    - "+.local"
+    - "+.localdomain"
+    - "time.*.com"
+    - "ntp.*.com"
+    - "+.market.xiaomi.com"
+    - "captive.apple.com"
+    - "connectivitycheck.gstatic.com"
     # `+.nuln.dev` is intentionally NOT filtered (same rationale as mihomo.yaml):
     # fake-IP keeps the domain for DOMAIN-SUFFIX routing to a home Xray node,
     # including subdomains with no public A record.
@@ -44,6 +64,13 @@ dns:
     - "+.argotunnel.com"
     - "+.cfargotunnel.com"
     - "+.cloudflare-dns.com"
+
+# Prefer jsDelivr for geo data (GitHub releases may be unreachable on mobile).
+geox-url:
+  geoip: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat
+  geosite: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat
+  mmdb: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb
+  asn: https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb
 
 # TUN configuration: mixed stack with auto-routing.
 # Crucial: route-exclude-address excludes Tailscale CGNAT and IPv6 ULA from mihomo TUN,
@@ -89,6 +116,13 @@ proxy-groups:
   include-all: true
 
 rule-providers:
+  # Empty by default; add home-only domains in individual/custom-home.list.
+  custom-home:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/custom-home.txt
+    interval: 86400
   custom-direct:
     type: http
     behavior: classical
@@ -151,6 +185,8 @@ rule-providers:
     interval: 86400
 
 rules:
+  # Home-only domains first; change the policy to your home group when ready.
+  - RULE-SET,custom-home,Select
   # Custom high-priority DIRECT (Tailscale, Cloudflare Tunnel/WARP, Domestic AI, PT Trackers, nuln.dev)
   - RULE-SET,custom-direct,DIRECT
   # Custom high-priority PROXY (Coding AI/agents, Frontier LLMs, AI Gateways/Hubs, Multimodal AI, PT Web/images)
