@@ -39,6 +39,7 @@ force-pushed by CI.
 |---|---|---|
 | `mihomo.yaml` | mihomo (Clash Meta) | Full config without bundled nodes: subscription/`proxy-providers` nodes are pulled in by `include-all`; DNS/TUN/sniffer plus 18 `rule-providers` wired to the `mihomo` branch |
 | `mihomo.lite.yaml` | mihomo (Clash Meta) | Lite config: 11 essential rule providers, `include-all`, no bundled nodes; mihomo-only (`include-all` is not supported by Stash) |
+| `stash.yaml` | Stash | Stash-safe template: same rules/providers/DNS, but no `tun`, `sniffer`, `include-all`, `geox-url`, `profile`, `unified-delay`, `tcp-concurrent`, `fake-ip-range6`, or `proxy-server-nameserver`. No bundled nodes. |
 | `shadowrocket.conf` | Shadowrocket | Multi-node standalone config: example `[Proxy]` nodes plus `Select`(default -> Fallback)/`Auto`(url-latency-benchmark)/`Fallback`(available) groups; rules reference the `shadowrocket` branch |
 | `shadowrocket.rule.module` | Shadowrocket | Rules-only module referencing the `shadowrocket` branch. Requires a policy group named `Select`; modules cannot use the built-in `Proxy` policy |
 
@@ -47,6 +48,7 @@ force-pushed by CI.
 ```text
 mihomo:                    https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.yaml
 mihomo (lite):             https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/mihomo.lite.yaml
+stash:                     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/stash.yaml
 shadowrocket (conf):       https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.conf
 shadowrocket (module):     https://cdn.jsdelivr.net/gh/nuln/proxy-rules@master/shadowrocket.rule.module
 
@@ -204,12 +206,23 @@ All active domains were verified against live DNS and HTTP endpoints on 2026-10-
 ## Stash and mobile clients
 
 The `tower` subscription service already detects Stash from the User-Agent and renders a
-Stash-specific full config (same rules, but without the `tun` block). No separate
-`stash.yaml` is needed in this repo when the subscription is served by tower.
+Stash-specific full config. For the Stash target, tower:
+
+- omits the whole `tun` block — Stash does not accept mihomo's TUN fields. This does **not**
+  mean Stash cannot tunnel: Stash has its own TUN switch in the app, and enabling it still
+  routes traffic through the selected proxy. It only means the generated YAML does not
+  configure TUN for Stash.
+- omits mihomo-only keys: `include-all`, `sniffer`, `profile`, `unified-delay`,
+  `tcp-concurrent`, `geox-url`, `fake-ip-range6`, and `proxy-server-nameserver`.
+- still emits the same `rules` / `rule-providers` / `dns` / `proxies` / `proxy-groups`.
+
+A standalone `stash.yaml` is provided for direct import or as a tower template source. It
+contains the same rules, providers, and Stash-safe DNS, with `proxies: []` and a
+`Select -> DIRECT` placeholder; add nodes or a `proxy-providers` block before using it as
+a subscription.
 
 Importing `mihomo.yaml` / `mihomo.lite.yaml` directly into Stash is not supported:
-`include-all`, `tun.stack`, `fake-ip-range6`, `sniffer`, and `geox-url` are mihomo
-extensions. Use tower's Stash output (or a reduced Stash profile) instead. Clash apps
+`include-all`, `tun.stack`, `sniffer`, and `geox-url` are mihomo extensions. Clash apps
 built on the mihomo core accept both files as-is.
 
 ## Client defaults
