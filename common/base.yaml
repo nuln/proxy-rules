@@ -130,4 +130,4 @@ rules:
 - RULE-SET,direct,DIRECT
 - RULE-SET,cncidr,DIRECT,no-resolve
 - GEOIP,CN,DIRECT
-- MATCH,Select
+- MATCH,DIRECT
