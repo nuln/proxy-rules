@@ -20,8 +20,6 @@ dns:
   nameserver:
   - tls://223.5.5.5
   - https://doh.pub/dns-query
-  - tls://[240e:4c:4008::1]
-  - tls://[2408:8000:1000:8000::1]
   - https://dns.alidns.com/dns-query
   proxy-server-nameserver:
   - https://doh.pub/dns-query
@@ -39,6 +37,10 @@ dns:
   - +.market.xiaomi.com
   - captive.apple.com
   - connectivitycheck.gstatic.com
+  - +.msftconnecttest.com
+  - +.msftncsi.com
+  - +.stun.*.*
+  - +.stun.*.*.*
   - +.argotunnel.com
   - +.cfargotunnel.com
   - +.cloudflare-dns.com
@@ -55,6 +57,7 @@ tun:
   strict-route: true
   dns-hijack:
   - any:53
+  - tcp://any:53
   route-exclude-address:
   - 100.64.0.0/10
   - fd7a:115c:a1e0::/48

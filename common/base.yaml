@@ -111,12 +111,6 @@ rule-providers:
     format: yaml
     url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/cncidr.txt
     interval: 86400
-  china-ip-list:
-    type: http
-    behavior: ipcidr
-    format: yaml
-    url: https://cdn.jsdelivr.net/gh/nuln/proxy-rules@mihomo/china_ip_list.txt
-    interval: 86400
 rules:
 - RULE-SET,custom-home,Select
 - RULE-SET,custom-direct,DIRECT
@@ -135,6 +129,5 @@ rules:
 - RULE-SET,proxy,Select
 - RULE-SET,direct,DIRECT
 - RULE-SET,cncidr,DIRECT,no-resolve
-- RULE-SET,china-ip-list,DIRECT,no-resolve
 - GEOIP,CN,DIRECT
-- MATCH,DIRECT
+- MATCH,Select

@@ -31,6 +31,10 @@ dns:
   - +.market.xiaomi.com
   - captive.apple.com
   - connectivitycheck.gstatic.com
+  - +.msftconnecttest.com
+  - +.msftncsi.com
+  - +.stun.*.*
+  - +.stun.*.*.*
   - +.argotunnel.com
   - +.cfargotunnel.com
   - +.cloudflare-dns.com

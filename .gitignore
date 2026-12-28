@@ -5,6 +5,8 @@
 /selfhost*
 /*links*
 __pycache__/
+.DS_Store
+._*
 
 # Client configuration examples are intentionally tracked on master
 !/mihomo.yaml
